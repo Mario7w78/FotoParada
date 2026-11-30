@@ -194,7 +194,9 @@ La app sigue **MVVM** y separa la interfaz, la lógica y el acceso a datos
 ```mermaid
 flowchart LR
     V[view<br/>interfaz] --> VM[viewmodel<br/>estado y lógica]
+    VM --> R[repositories<br/>fotos]
     VM --> S[services<br/>datos y dispositivo]
+    R --> S
     S --> F[(Firebase, ImgBB,<br/>mapas y GPS)]
     VM --> M[models<br/>datos]
     S --> M
@@ -204,9 +206,11 @@ flowchart LR
 | --- | --- |
 | `view/` | Pantallas y widgets. Escuchan a su viewmodel. |
 | `viewmodel/` | Estado y lógica de las pantallas (`ChangeNotifier`). |
+| `repositories/` | Coordina varios servicios para una entidad. `FotoRepository` comprime la foto, la sube a ImgBB y la guarda en Firestore. |
 | `services/` | Acceso a Firebase, APIs externas y funciones del teléfono. |
 | `models/` | Datos y utilidades puras. |
 | `routes/` | Rutas con nombre de la aplicación. |
+| `Utils/` | Utilidades compartidas por los viewmodels: cambios optimistas y debounce. |
 
 ## Instalación y ejecución
 
