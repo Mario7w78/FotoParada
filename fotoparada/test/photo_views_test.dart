@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fotoparada/models/foto_model.dart';
 import 'package:fotoparada/routes/app_routes.dart';
-import 'package:fotoparada/services/photo_service.dart';
+import 'package:fotoparada/services/photo_exception.dart';
 import 'package:fotoparada/view/edit_photo_view.dart';
 import 'package:fotoparada/view/my_photos_view.dart';
 import 'package:fotoparada/view/widgets/foto_widgets.dart';
@@ -28,11 +28,11 @@ void usarPantallaGrande(WidgetTester tester) {
 
 void main() {
   group('EditPhotoView', () {
-    late FakePhotoService servicio;
+    late FakeFotoRepository servicio;
 
     Future<void> abrir(WidgetTester tester, {Foto? fotoInicial}) async {
       usarPantallaGrande(tester);
-      servicio = FakePhotoService();
+      servicio = FakeFotoRepository();
       final foto = fotoInicial ?? crearFoto();
       await tester.pumpWidget(
         MaterialApp(
@@ -46,7 +46,7 @@ void main() {
                       foto: foto,
                       viewModel: EditPhotoViewModel(
                         foto: foto,
-                        photoService: servicio,
+                        fotoRepository: servicio,
                         geocodingService: FakeGeocoding(),
                       ),
                     ),
@@ -155,7 +155,23 @@ void main() {
       expect(find.text('¿Descartar los cambios?'), findsNothing);
     });
 
-    testWidgets('si guardar falla, avisa y no sale', (tester) async {
+    testWidgets('guardar vuelve sin esperar al servidor', (tester) async {
+      await abrir(tester);
+      servicio.actualizarPendiente = Completer<void>();
+      await tester.enterText(campoTitulo(), 'Otro');
+      await avanzar(tester);
+
+      await tester.tap(find.text('Guardar cambios'));
+      await avanzar(tester);
+
+      expect(find.byType(EditPhotoView), findsNothing);
+      expect(find.text('Cambios guardados'), findsOneWidget);
+      servicio.actualizarPendiente!.complete();
+      await avanzar(tester);
+    });
+
+    testWidgets('si guardar falla, avisa y reintentar conserva los cambios',
+        (tester) async {
       await abrir(tester);
       servicio.errorActualizar = const PhotoException('Sin conexión');
       await tester.enterText(campoTitulo(), 'Otro');
@@ -164,8 +180,16 @@ void main() {
       await tester.tap(find.text('Guardar cambios'));
       await avanzar(tester);
 
-      expect(find.byType(EditPhotoView), findsOneWidget);
+      expect(find.byType(EditPhotoView), findsNothing);
       expect(find.text('Sin conexión'), findsOneWidget);
+
+      servicio.errorActualizar = null;
+      await tester.tap(find.text('Reintentar'));
+      await avanzar(tester);
+
+      expect(servicio.actualizaciones, 2);
+      expect(servicio.camposActualizados, {'titulo': 'Otro'});
+      expect(find.text('Cambios guardados'), findsOneWidget);
     });
 
     testWidgets('eliminar pide confirmación y se puede cancelar',
@@ -216,16 +240,16 @@ void main() {
   });
 
   group('MyPhotosView', () {
-    late FakePhotoService servicio;
+    late FakeFotoRepository servicio;
 
     Future<void> abrir(WidgetTester tester) async {
       usarPantallaGrande(tester);
-      servicio = FakePhotoService();
+      servicio = FakeFotoRepository();
       await tester.pumpWidget(
         MaterialApp(
           home: MyPhotosView(
             viewModel: MyPhotosViewModel(
-              photoService: servicio,
+              fotoRepository: servicio,
               authService: FakeAuth('usuario1'),
             ),
           ),
@@ -357,11 +381,12 @@ void main() {
       await tester.tap(find.text('Eliminar'));
       await avanzar(tester);
       expect(servicio.eliminadas, [foto]);
-      expect(find.byType(CircularProgressIndicator), findsWidgets);
+      // Sin esperar al servidor: ya no se ve y se avisa.
+      expect(find.byKey(const ValueKey('a')), findsNothing);
+      expect(find.text('Foto eliminada'), findsOneWidget);
 
       servicio.eliminarPendiente!.complete();
       await avanzar(tester);
-      expect(find.text('Foto eliminada'), findsOneWidget);
     });
 
     testWidgets('si eliminar falla, muestra el motivo', (tester) async {

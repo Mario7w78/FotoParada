@@ -3,15 +3,16 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../models/foto_model.dart';
+import '../repositories/foto_repository.dart';
 import '../services/auth_service.dart';
-import '../services/photo_service.dart';
+import '../services/photo_exception.dart';
 
 class MyPhotosViewModel extends ChangeNotifier {
-  MyPhotosViewModel({PhotoService? photoService, AuthService? authService})
-      : _photoService = photoService ?? PhotoService(),
+  MyPhotosViewModel({FotoRepository? fotoRepository, AuthService? authService})
+      : _fotoRepository = fotoRepository ?? FotoRepository(),
         _authService = authService ?? AuthService();
 
-  final PhotoService _photoService;
+  final FotoRepository _fotoRepository;
   final AuthService _authService;
 
   StreamSubscription<List<Foto>>? _suscripcion;
@@ -21,10 +22,14 @@ class MyPhotosViewModel extends ChangeNotifier {
   PrivacidadFoto? _filtro;
   PrivacidadFoto? get filtro => _filtro;
 
-  List<Foto> get fotos {
-    if (_filtro == null) return _todas;
-    return _todas.where((foto) => foto.privacidad == _filtro).toList();
-  }
+  /// Sin las que se están eliminando.
+  List<Foto> get fotos => _todas
+      .where(
+        (foto) =>
+            !_eliminando.contains(foto.id) &&
+            (_filtro == null || foto.privacidad == _filtro),
+      )
+      .toList();
 
   bool _isLoading = false;
   bool get isLoading => _isLoading;
@@ -38,11 +43,12 @@ class MyPhotosViewModel extends ChangeNotifier {
   String? get errorEliminar => _errorEliminar;
 
   /// El usuario no tiene ninguna foto, sea cual sea el filtro.
-  bool get sinFotos => !_isLoading && _errorMessage == null && _todas.isEmpty;
+  bool get sinFotos =>
+      !_isLoading &&
+      _errorMessage == null &&
+      _todas.every((foto) => _eliminando.contains(foto.id));
 
   final Set<String> _eliminando = {};
-  bool estaEliminando(Foto foto) => _eliminando.contains(foto.id);
-
   bool _disposed = false;
 
   @override
@@ -76,7 +82,7 @@ class MyPhotosViewModel extends ChangeNotifier {
     _errorMessage = null;
     notifyListeners();
 
-    _suscripcion = _photoService.obtenerMisFotos(uid).listen(
+    _suscripcion = _fotoRepository.obtenerMisFotos(uid).listen(
       (fotos) {
         _todas = fotos;
         _isLoading = false;
@@ -99,14 +105,15 @@ class MyPhotosViewModel extends ChangeNotifier {
   }
 
   /// Devuelve true si se eliminó. Si no, deja el motivo en [errorEliminar].
-  /// La foto desaparece de la lista cuando Firestore confirma el borrado.
+  /// La foto desaparece de la lista al instante y vuelve si el borrado falla.
   Future<bool> eliminarFoto(Foto foto) async {
     if (!_eliminando.add(foto.id)) return false;
     _errorEliminar = null;
     notifyListeners();
 
     try {
-      await _photoService.eliminarFoto(foto);
+      await _fotoRepository.eliminarFoto(foto);
+      _todas = _todas.where((f) => f.id != foto.id).toList();
       return true;
     } on PhotoException catch (e) {
       _errorEliminar = e.message;
