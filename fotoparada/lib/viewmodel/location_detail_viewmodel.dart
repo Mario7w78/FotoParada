@@ -1,7 +1,8 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import '../models/foto_model.dart';
-import '../services/photo_service.dart';
+import '../repositories/foto_repository.dart';
+import '../services/recuerdos_service.dart';
 
 /// Define cómo se están ordenando las fotos actualmente.
 enum ModoOrdenamiento { recientes, populares }
@@ -11,17 +12,18 @@ class LocationDetailViewModel extends ChangeNotifier {
     required this.nombreLugar,
     this.latitud,
     this.longitud,
-    this.radioMetros = 500.0, // Radio de 500 metros alrededor del punto
-    PhotoService? photoService,
-  }) : _photoService = photoService ?? PhotoService() {
-    _cargarFotos();
-  }
+    this.radioMetros = 500.0,
+    FotoRepository? fotoRepository,
+    this._recuerdosService,
+  })  : _fotoRepository = fotoRepository ?? FotoRepository();
 
   final String nombreLugar;
   final double? latitud;
   final double? longitud;
   final double radioMetros;
-  final PhotoService _photoService;
+
+  final FotoRepository _fotoRepository;
+  final RecuerdosService? _recuerdosService;
 
   StreamSubscription<List<Foto>>? _fotosSubscription;
 
@@ -53,34 +55,20 @@ class LocationDetailViewModel extends ChangeNotifier {
 
     _fotosSubscription?.cancel();
 
-    Stream<List<Foto>> stream;
+    final Stream<List<Foto>> stream;
 
-    // Si tenemos coordenadas GPS, filtramos dinámicamente por distancia (cercanía)
     if (latitud != null && longitud != null) {
-      stream = _photoService.obtenerFotosPorCercania(
-        latitud: latitud!,
-        longitud: longitud!,
-        radioMetros: radioMetros,
-      );
+      stream = _fotosCercanas(latitud!, longitud!);
+    } else if (_modoActual == ModoOrdenamiento.recientes) {
+      stream = _fotoRepository.obtenerFotosPorLugarRecientes(nombreLugar);
     } else {
-      // Si no hay coordenadas, filtramos por nombre del lugar
-      if (_modoActual == ModoOrdenamiento.recientes) {
-        stream = _photoService.obtenerFotosPorLugarRecientes(nombreLugar);
-      } else {
-        stream = _photoService.obtenerFotosPorLugarPopulares(nombreLugar);
-      }
+      stream = _fotoRepository.obtenerFotosPorLugarPopulares(nombreLugar);
     }
 
     _fotosSubscription = stream.listen(
       (fotosLlegadas) {
-        // Ordenamos en memoria según el filtro seleccionado
-        if (_modoActual == ModoOrdenamiento.recientes) {
-          fotosLlegadas.sort((a, b) => b.fechaSubida.compareTo(a.fechaSubida));
-        } else {
-          fotosLlegadas.sort((a, b) => b.likes.compareTo(a.likes));
-        }
-
-        _fotos = fotosLlegadas;
+        final listaOrdenada = [...fotosLlegadas]..sort(_comparar);
+        _fotos = listaOrdenada;
         _isLoading = false;
         notifyListeners();
       },
@@ -90,6 +78,22 @@ class LocationDetailViewModel extends ChangeNotifier {
         notifyListeners();
       },
     );
+  }
+
+  /// Fotos públicas alrededor del punto, ordenadas en el teléfono según el modo elegido.
+  Stream<List<Foto>> _fotosCercanas(double latitud, double longitud) {
+    final servicio = _recuerdosService ?? RecuerdosService();
+    return servicio
+        .fotosDelLugar('', latitud: latitud, longitud: longitud)
+        .map((fotos) => [...fotos]..sort(_comparar));
+  }
+
+  int _comparar(Foto a, Foto b) {
+    if (_modoActual == ModoOrdenamiento.populares) {
+      final porLikes = b.likes.compareTo(a.likes);
+      if (porLikes != 0) return porLikes;
+    }
+    return b.fechaSubida.compareTo(a.fechaSubida);
   }
 
   @override

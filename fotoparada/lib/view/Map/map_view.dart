@@ -4,6 +4,10 @@ import 'package:fotoparada/viewmodel/map_viewmodel.dart';
 import 'package:latlong2/latlong.dart';
 import '../location_detail_view.dart';
 
+import '../../models/foto_model.dart';
+import '../../routes/app_routes.dart';
+import '../widgets/interaccion_widgets.dart';
+
 class MapView extends StatefulWidget {
   const MapView({
     super.key,
@@ -36,7 +40,6 @@ class _MapViewState extends State<MapView> {
     super.initState();
     widget.viewModel.addListener(_onViewModelChanged);
     
-    // Obtenemos la ubicación y además empezamos a escuchar las fotos de la BD
     if (widget.viewModel.currentPosition == null) {
       widget.viewModel.fetchCurrentLocation();
     }
@@ -95,55 +98,30 @@ class _MapViewState extends State<MapView> {
               ),
               MarkerLayer(
                 markers: [
-                  // Marcadores de TODAS las fotos subidas a la base de datos
-                  ...widget.viewModel.publicPhotos.map((foto) {
-                    return Marker(
-                      point: LatLng(foto.latitud, foto.longitud),
-                      width: 40,
-                      height: 40,
-                      child: GestureDetector(
-                        onTap: () {
-                          // Al tocar el pin, abre la LocationDetailView pasando
-                          // el nombre del lugar Y sus coordenadas para agrupar fotos cercanas (500m)
-                          Navigator.pushNamed(
-                            context,
-                            '/location-detail',
-                            arguments: LocationDetailArgs(
-                              nombreLugar: foto.nombreLugar.isNotEmpty
-                                  ? foto.nombreLugar
-                                  : (foto.titulo.isNotEmpty ? foto.titulo : 'Lugar cercano'),
-                              latitud: foto.latitud,
-                              longitud: foto.longitud,
-                            ),
-                          );
-                        },
-                        child: const Icon(
-                          Icons.camera_alt,
-                          color: Colors.red,
-                          size: 30,
-                        ),
-                      ),
-                    );
-                  }),
-                  
-                  // Marcador de tu GPS Actual (El azul)
+                  for (final punto in widget.viewModel.puntosInteres)
+                    Marker(
+                      point: punto.centro,
+                      width: 44,
+                      height: 44,
+                      child: punto.cantidad == 1
+                          ? _MarcadorFoto(foto: punto.fotos.first)
+                          : _MarcadorGrupo(punto: punto),
+                    ),
                   if (pos != null)
                     Marker(
                       point: LatLng(pos.latitude, pos.longitude),
                       width: 40,
                       height: 40,
                       child: GestureDetector(
-                        onTap: () {
-                          Navigator.pushNamed(
-                            context, 
-                            '/location-detail', 
-                            arguments: LocationDetailArgs(
-                              nombreLugar: 'Cerca de ti',
-                              latitud: pos.latitude,
-                              longitud: pos.longitude,
-                            ),
-                          );
-                        },
+                        onTap: () => Navigator.pushNamed(
+                          context,
+                          AppRoutes.locationDetail,
+                          arguments: LocationDetailArgs(
+                            nombreLugar: 'Cerca de ti',
+                            latitud: pos.latitude,
+                            longitud: pos.longitude,
+                          ),
+                        ),
                         child: const Icon(
                           Icons.location_on,
                           color: Colors.blue,
@@ -161,6 +139,106 @@ class _MapViewState extends State<MapView> {
             ],
           );
         },
+      ),
+    );
+  }
+}
+
+/// Marcador de una foto pública: un círculo azul con el ícono de su categoría.
+/// Al tocarlo se abre la foto.
+class _MarcadorFoto extends StatelessWidget {
+  const _MarcadorFoto({required this.foto});
+
+  final Foto foto;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: () => Navigator.pushNamed(
+        context,
+        AppRoutes.locationDetail,
+        arguments: LocationDetailArgs(
+          nombreLugar: foto.nombreLugar.isNotEmpty ? foto.nombreLugar : foto.titulo,
+          latitud: foto.latitud,
+          longitud: foto.longitud,
+        ),
+      ),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: Colors.white,
+          shape: BoxShape.circle,
+          border: Border.all(color: Colors.blue, width: 2),
+        ),
+        child: Icon(
+          iconoCategoria(foto.categoria),
+          color: Colors.blue,
+          size: 18,
+        ),
+      ),
+    );
+  }
+}
+
+/// Marcador de varias fotos en el mismo lugar: muestra cuántas son y, al
+/// tocarlo, abre la vista del lugar o la lista para elegir una.
+class _MarcadorGrupo extends StatelessWidget {
+  const _MarcadorGrupo({required this.punto});
+
+  final PuntoInteres punto;
+
+  void _abrirLista(BuildContext context) {
+    final lugar = punto.fotos.first.nombreLugar;
+    Navigator.pushNamed(
+      context,
+      AppRoutes.locationDetail,
+      arguments: LocationDetailArgs(
+        nombreLugar: lugar.isNotEmpty ? lugar : 'Lugar cercano',
+        latitud: punto.centro.latitude,
+        longitud: punto.centro.longitude,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: () => _abrirLista(context),
+      child: Stack(
+        clipBehavior: Clip.none,
+        alignment: Alignment.center,
+        children: [
+          DecoratedBox(
+            decoration: BoxDecoration(
+              color: Colors.blue,
+              shape: BoxShape.circle,
+              border: Border.all(color: Colors.white, width: 2),
+            ),
+            child: const SizedBox.square(
+              dimension: 36,
+              child: Icon(Icons.photo_library, color: Colors.white, size: 18),
+            ),
+          ),
+          Positioned(
+            top: 0,
+            right: 0,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+              decoration: BoxDecoration(
+                color: Colors.red,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: Colors.white, width: 1.5),
+              ),
+              child: Text(
+                '${punto.cantidad}',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 11,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

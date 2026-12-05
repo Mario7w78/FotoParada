@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
+import '../models/coleccion_model.dart';
 import '../models/foto_model.dart';
+import '../routes/app_routes.dart';
 import '../viewmodel/location_detail_viewmodel.dart';
+import 'widgets/recuerdos_widgets.dart';
 
 /// Argumentos recibidos para ver el detalle de una ubicación
 class LocationDetailArgs {
@@ -21,11 +24,24 @@ class LocationDetailView extends StatefulWidget {
     required this.nombreLugar,
     this.latitud,
     this.longitud,
+    this.viewModel,
   });
+
+  /// Muestra las fotos cercanas a [lugar].
+  factory LocationDetailView.desdeLugar(Lugar lugar, {Key? key}) =>
+      LocationDetailView(
+        key: key,
+        nombreLugar: lugar.nombre,
+        latitud: lugar.latitud,
+        longitud: lugar.longitud,
+      );
 
   final String nombreLugar;
   final double? latitud;
   final double? longitud;
+
+  /// Permite inyectar un viewmodel en las pruebas.
+  final LocationDetailViewModel? viewModel;
 
   @override
   State<LocationDetailView> createState() => _LocationDetailViewState();
@@ -37,10 +53,24 @@ class _LocationDetailViewState extends State<LocationDetailView> {
   @override
   void initState() {
     super.initState();
-    _viewModel = LocationDetailViewModel(
-      nombreLugar: widget.nombreLugar,
-      latitud: widget.latitud,
-      longitud: widget.longitud,
+    _viewModel = widget.viewModel ??
+        LocationDetailViewModel(
+          nombreLugar: widget.nombreLugar,
+          latitud: widget.latitud,
+          longitud: widget.longitud,
+        );
+  }
+
+  /// El punto de la pantalla, si se abrió por coordenadas.
+  Lugar? get _punto {
+    final latitud = widget.latitud;
+    final longitud = widget.longitud;
+    if (latitud == null || longitud == null) return null;
+    return Lugar(
+      nombre: widget.nombreLugar,
+      latitud: latitud,
+      longitud: longitud,
+      urlImagen: _viewModel.fotos.firstOrNull?.urlMiniatura ?? '',
     );
   }
 
@@ -56,6 +86,36 @@ class _LocationDetailViewState extends State<LocationDetailView> {
       appBar: AppBar(
         title: Text(widget.nombreLugar),
         centerTitle: true,
+        // Integrante 4: línea de tiempo y guardar el lugar en una colección.
+        actions: [
+          IconButton(
+            tooltip: 'Línea de tiempo',
+            icon: const Icon(Icons.timeline),
+            onPressed: () => Navigator.pushNamed(
+              context,
+              AppRoutes.timeline,
+              arguments: _punto ?? widget.nombreLugar,
+            ),
+          ),
+          ListenableBuilder(
+            listenable: _viewModel,
+            builder: (context, _) {
+              final foto = _viewModel.fotos.firstOrNull;
+              return IconButton(
+                tooltip: 'Guardar lugar',
+                icon: const Icon(Icons.bookmark_add_outlined),
+                onPressed: foto == null
+                    ? null
+                    : () => mostrarGuardarEnColeccion(
+                          context,
+                          ElementoColeccion.desdeLugar(
+                            _punto ?? Lugar.desdeFoto(foto),
+                          ),
+                        ),
+              );
+            },
+          ),
+        ],
       ),
       body: ListenableBuilder(
         listenable: _viewModel,
@@ -147,7 +207,7 @@ class _LocationDetailViewState extends State<LocationDetailView> {
                 onTap: () {
                   Navigator.pushNamed(
                     context,
-                    '/photo-interactions',
+                    AppRoutes.photoInteractions,
                     arguments: foto,
                   );
                 },
