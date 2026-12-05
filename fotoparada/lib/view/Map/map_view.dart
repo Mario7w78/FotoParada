@@ -2,11 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:fotoparada/viewmodel/map_viewmodel.dart';
 import 'package:latlong2/latlong.dart';
+import '../location_detail_view.dart';
 
-import '../../models/coleccion_model.dart';
 import '../../models/foto_model.dart';
 import '../../routes/app_routes.dart';
-import '../widgets/foto_widgets.dart';
 import '../widgets/interaccion_widgets.dart';
 
 class MapView extends StatefulWidget {
@@ -40,9 +39,11 @@ class _MapViewState extends State<MapView> {
   void initState() {
     super.initState();
     widget.viewModel.addListener(_onViewModelChanged);
+    
     if (widget.viewModel.currentPosition == null) {
       widget.viewModel.fetchCurrentLocation();
     }
+    widget.viewModel.startListeningToPhotos();
   }
 
   @override
@@ -115,8 +116,11 @@ class _MapViewState extends State<MapView> {
                         onTap: () => Navigator.pushNamed(
                           context,
                           AppRoutes.locationDetail,
-                          arguments:
-                              Lugar.enPunto(pos.latitude, pos.longitude),
+                          arguments: LocationDetailArgs(
+                            nombreLugar: 'Cerca de ti',
+                            latitud: pos.latitude,
+                            longitud: pos.longitude,
+                          ),
                         ),
                         child: const Icon(
                           Icons.location_on,
@@ -152,8 +156,12 @@ class _MarcadorFoto extends StatelessWidget {
     return GestureDetector(
       onTap: () => Navigator.pushNamed(
         context,
-        AppRoutes.photoInteractions,
-        arguments: foto,
+        AppRoutes.locationDetail,
+        arguments: LocationDetailArgs(
+          nombreLugar: foto.nombreLugar.isNotEmpty ? foto.nombreLugar : foto.titulo,
+          latitud: foto.latitud,
+          longitud: foto.longitud,
+        ),
       ),
       child: DecoratedBox(
         decoration: BoxDecoration(
@@ -172,7 +180,7 @@ class _MarcadorFoto extends StatelessWidget {
 }
 
 /// Marcador de varias fotos en el mismo lugar: muestra cuántas son y, al
-/// tocarlo, abre la lista para elegir una.
+/// tocarlo, abre la vista del lugar o la lista para elegir una.
 class _MarcadorGrupo extends StatelessWidget {
   const _MarcadorGrupo({required this.punto});
 
@@ -180,56 +188,13 @@ class _MarcadorGrupo extends StatelessWidget {
 
   void _abrirLista(BuildContext context) {
     final lugar = punto.fotos.first.nombreLugar;
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      builder: (sheetContext) => DraggableScrollableSheet(
-        expand: false,
-        initialChildSize: 0.5,
-        maxChildSize: 0.9,
-        builder: (sheetContext, controller) => ListView(
-          controller: controller,
-          padding: const EdgeInsets.all(12),
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
-              child: Text(
-                lugar.isEmpty
-                    ? '${punto.cantidad} fotos en este lugar'
-                    : '${punto.cantidad} fotos · $lugar',
-                style: const TextStyle(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 18,
-                ),
-              ),
-            ),
-            for (final foto in punto.fotos)
-              ListTile(
-                leading: SizedBox(
-                  width: 56,
-                  height: 56,
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
-                    child: ImagenFoto(url: foto.urlMiniatura),
-                  ),
-                ),
-                title: Text(
-                  foto.titulo,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                subtitle: Text(etiquetaCategoria(foto.categoria)),
-                onTap: () {
-                  Navigator.pop(sheetContext);
-                  Navigator.pushNamed(
-                    context,
-                    AppRoutes.photoInteractions,
-                    arguments: foto,
-                  );
-                },
-              ),
-          ],
-        ),
+    Navigator.pushNamed(
+      context,
+      AppRoutes.locationDetail,
+      arguments: LocationDetailArgs(
+        nombreLugar: lugar.isNotEmpty ? lugar : 'Lugar cercano',
+        latitud: punto.centro.latitude,
+        longitud: punto.centro.longitude,
       ),
     );
   }

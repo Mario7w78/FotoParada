@@ -12,18 +12,15 @@ class LocationDetailViewModel extends ChangeNotifier {
     required this.nombreLugar,
     this.latitud,
     this.longitud,
+    this.radioMetros = 500.0,
     FotoRepository? fotoRepository,
     this._recuerdosService,
-  })  : _fotoRepository = fotoRepository ?? FotoRepository() {
-    _cargarFotos();
-  }
+  })  : _fotoRepository = fotoRepository ?? FotoRepository();
 
   final String nombreLugar;
-
-  /// Si se dan, se muestran las fotos cercanas a este punto en lugar de buscar
-  /// por nombre.
   final double? latitud;
   final double? longitud;
+  final double radioMetros;
 
   final FotoRepository _fotoRepository;
   final RecuerdosService? _recuerdosService;
@@ -70,7 +67,8 @@ class LocationDetailViewModel extends ChangeNotifier {
 
     _fotosSubscription = stream.listen(
       (fotosLlegadas) {
-        _fotos = fotosLlegadas;
+        final listaOrdenada = [...fotosLlegadas]..sort(_comparar);
+        _fotos = listaOrdenada;
         _isLoading = false;
         notifyListeners();
       },
@@ -82,11 +80,9 @@ class LocationDetailViewModel extends ChangeNotifier {
     );
   }
 
-  /// Fotos públicas alrededor del punto, ordenadas en el teléfono según el
-  /// modo elegido.
+  /// Fotos públicas alrededor del punto, ordenadas en el teléfono según el modo elegido.
   Stream<List<Foto>> _fotosCercanas(double latitud, double longitud) {
     final servicio = _recuerdosService ?? RecuerdosService();
-    // Sin nombre ni uid: solo cuentan la distancia y las fotos públicas.
     return servicio
         .fotosDelLugar('', latitud: latitud, longitud: longitud)
         .map((fotos) => [...fotos]..sort(_comparar));

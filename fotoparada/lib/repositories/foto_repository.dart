@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:geolocator/geolocator.dart';
 
 import '../models/foto_model.dart';
 import '../services/foto_firestore_service.dart';
@@ -117,6 +118,26 @@ class FotoRepository {
         limite: limite,
       ),
     );
+  }
+
+  /// Retorna un stream de fotos públicas que se encuentren dentro de un radio de
+  /// [radioMetros] (por defecto 500m) respecto a las coordenadas [latitud] y [longitud].
+  Stream<List<Foto>> obtenerFotosPorCercania({
+    required double latitud,
+    required double longitud,
+    double radioMetros = 500.0,
+  }) {
+    return obtenerFotosPublicas(limite: 100).map((todas) {
+      return todas.where((foto) {
+        double distancia = Geolocator.distanceBetween(
+          latitud,
+          longitud,
+          foto.latitud,
+          foto.longitud,
+        );
+        return distancia <= radioMetros;
+      }).toList();
+    });
   }
 
   Future<Foto?> obtenerPorId(String id) {

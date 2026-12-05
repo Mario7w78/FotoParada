@@ -5,6 +5,19 @@ import '../routes/app_routes.dart';
 import '../viewmodel/location_detail_viewmodel.dart';
 import 'widgets/recuerdos_widgets.dart';
 
+/// Argumentos recibidos para ver el detalle de una ubicación
+class LocationDetailArgs {
+  final String nombreLugar;
+  final double? latitud;
+  final double? longitud;
+
+  LocationDetailArgs({
+    required this.nombreLugar,
+    this.latitud,
+    this.longitud,
+  });
+}
+
 class LocationDetailView extends StatefulWidget {
   const LocationDetailView({
     super.key,
@@ -40,7 +53,6 @@ class _LocationDetailViewState extends State<LocationDetailView> {
   @override
   void initState() {
     super.initState();
-    // Instanciamos el ViewModel con el lugar que recibimos por parámetro
     _viewModel = widget.viewModel ??
         LocationDetailViewModel(
           nombreLugar: widget.nombreLugar,
@@ -105,7 +117,6 @@ class _LocationDetailViewState extends State<LocationDetailView> {
           ),
         ],
       ),
-      // ListenableBuilder escucha los cambios del ChangeNotifier (el ViewModel)
       body: ListenableBuilder(
         listenable: _viewModel,
         builder: (context, _) {
@@ -129,7 +140,6 @@ class _LocationDetailViewState extends State<LocationDetailView> {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceEvenly,
         children: [
-          // Botón para Recientes
           ChoiceChip(
             label: const Text('Más recientes'),
             selected: _viewModel.modoActual == ModoOrdenamiento.recientes,
@@ -139,7 +149,6 @@ class _LocationDetailViewState extends State<LocationDetailView> {
               }
             },
           ),
-          // Botón para Populares
           ChoiceChip(
             label: const Text('Más populares'),
             selected: _viewModel.modoActual == ModoOrdenamiento.populares,
@@ -170,29 +179,21 @@ class _LocationDetailViewState extends State<LocationDetailView> {
 
     if (_viewModel.fotos.isEmpty) {
       return const Center(
-        child: Text('No hay fotos públicas en este lugar todavía.'),
+        child: Text('No hay fotos públicas cerca de este lugar todavía.'),
       );
     }
 
-    // Grid tipo Instagram para ver el feed del lugar
     return GridView.builder(
       padding: const EdgeInsets.all(4.0),
       gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 3, // 3 columnas
+        crossAxisCount: 3,
         crossAxisSpacing: 4.0,
         mainAxisSpacing: 4.0,
       ),
       itemCount: _viewModel.fotos.length,
       itemBuilder: (context, index) {
         final foto = _viewModel.fotos[index];
-        return GestureDetector(
-          onTap: () => Navigator.pushNamed(
-            context,
-            AppRoutes.photoInteractions,
-            arguments: foto,
-          ),
-          child: _buildMiniatura(foto),
-        );
+        return _buildMiniatura(foto);
       },
     );
   }
@@ -202,11 +203,20 @@ class _LocationDetailViewState extends State<LocationDetailView> {
       fit: StackFit.expand,
       children: [
         foto.urlMiniatura.isNotEmpty || foto.urlImagen.isNotEmpty
-            ? Image.network(
-                foto.urlMiniatura.isNotEmpty ? foto.urlMiniatura : foto.urlImagen,
-                fit: BoxFit.cover,
-                errorBuilder: (context, error, stackTrace) =>
-                    const Icon(Icons.broken_image, color: Colors.grey),
+            ? GestureDetector(
+                onTap: () {
+                  Navigator.pushNamed(
+                    context,
+                    AppRoutes.photoInteractions,
+                    arguments: foto,
+                  );
+                },
+                child: Image.network(
+                  foto.urlMiniatura.isNotEmpty ? foto.urlMiniatura : foto.urlImagen,
+                  fit: BoxFit.cover,
+                  errorBuilder: (context, error, stackTrace) =>
+                      const Icon(Icons.broken_image, color: Colors.grey),
+                ),
               )
             : Container(color: Colors.grey.shade300, child: const Icon(Icons.image)),
         

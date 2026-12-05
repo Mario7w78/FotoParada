@@ -44,7 +44,6 @@ class AppRoutes {
   static const String challengeDetail = '/challenge-detail';
   static const String createChallenge = '/create-challenge';
   static const String locationDetail = '/location-detail';
-  // Integrante 4 - Recuerdos y organización
   static const String timeline = '/timeline';
   static const String comparePhotos = '/compare-photos';
   static const String collectionDetail = '/collection-detail';
@@ -77,14 +76,21 @@ class AppRoutes {
       reto: ModalRoute.of(context)!.settings.arguments as Reto,
     ),
     createChallenge: (context) => const CreateChallengeView(),
-    // Recibe un Lugar (fotos cercanas) o solo el nombre del lugar.
     locationDetail: (context) {
       final args = ModalRoute.of(context)!.settings.arguments;
-      return args is Lugar
-          ? LocationDetailView.desdeLugar(args)
-          : LocationDetailView(nombreLugar: args as String);
+      if (args is Lugar) {
+        return LocationDetailView.desdeLugar(args);
+      } else if (args is LocationDetailArgs) {
+        return LocationDetailView(
+          nombreLugar: args.nombreLugar,
+          latitud: args.latitud,
+          longitud: args.longitud,
+        );
+      } else if (args is String) {
+        return LocationDetailView(nombreLugar: args);
+      }
+      return const LocationDetailView(nombreLugar: 'Ubicación');
     },
-    // Recibe un Lugar (nombre + coordenadas) o solo el nombre del lugar.
     timeline: (context) {
       final args = ModalRoute.of(context)!.settings.arguments;
       return args is Lugar

@@ -23,7 +23,7 @@ class PuntoInteres {
 
 class MapViewModel extends ChangeNotifier {
   MapViewModel({FotoRepository? fotoRepository})
-    : _fotoRepository = fotoRepository ?? FotoRepository() {
+      : _fotoRepository = fotoRepository ?? FotoRepository() {
     _escucharFotos();
   }
 
@@ -104,6 +104,10 @@ class MapViewModel extends ChangeNotifier {
     _fotos = [];
     _escucharFotos();
     notifyListeners();
+  }
+
+  void startListeningToPhotos() {
+    _escucharFotos();
   }
 
   void _escucharFotos() {
