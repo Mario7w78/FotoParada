@@ -68,8 +68,18 @@ class AppRoutes {
       reto: ModalRoute.of(context)!.settings.arguments as Reto,
     ),
     createChallenge: (context) => const CreateChallengeView(),
-    locationDetail: (context) => LocationDetailView(
-      nombreLugar: ModalRoute.of(context)!.settings.arguments as String,
-    ),
+    locationDetail: (context) {
+      final args = ModalRoute.of(context)!.settings.arguments;
+      if (args is LocationDetailArgs) {
+        return LocationDetailView(
+          nombreLugar: args.nombreLugar,
+          latitud: args.latitud,
+          longitud: args.longitud,
+        );
+      } else if (args is String) {
+        return LocationDetailView(nombreLugar: args);
+      }
+      return const LocationDetailView(nombreLugar: 'Ubicación');
+    },
   };
 }

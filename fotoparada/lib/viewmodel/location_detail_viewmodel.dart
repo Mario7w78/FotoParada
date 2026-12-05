@@ -9,12 +9,18 @@ enum ModoOrdenamiento { recientes, populares }
 class LocationDetailViewModel extends ChangeNotifier {
   LocationDetailViewModel({
     required this.nombreLugar,
+    this.latitud,
+    this.longitud,
+    this.radioMetros = 500.0, // Radio de 500 metros alrededor del punto
     PhotoService? photoService,
   }) : _photoService = photoService ?? PhotoService() {
     _cargarFotos();
   }
 
   final String nombreLugar;
+  final double? latitud;
+  final double? longitud;
+  final double radioMetros;
   final PhotoService _photoService;
 
   StreamSubscription<List<Foto>>? _fotosSubscription;
@@ -49,14 +55,31 @@ class LocationDetailViewModel extends ChangeNotifier {
 
     Stream<List<Foto>> stream;
 
-    if (_modoActual == ModoOrdenamiento.recientes) {
-      stream = _photoService.obtenerFotosPorLugarRecientes(nombreLugar);
+    // Si tenemos coordenadas GPS, filtramos dinámicamente por distancia (cercanía)
+    if (latitud != null && longitud != null) {
+      stream = _photoService.obtenerFotosPorCercania(
+        latitud: latitud!,
+        longitud: longitud!,
+        radioMetros: radioMetros,
+      );
     } else {
-      stream = _photoService.obtenerFotosPorLugarPopulares(nombreLugar);
+      // Si no hay coordenadas, filtramos por nombre del lugar
+      if (_modoActual == ModoOrdenamiento.recientes) {
+        stream = _photoService.obtenerFotosPorLugarRecientes(nombreLugar);
+      } else {
+        stream = _photoService.obtenerFotosPorLugarPopulares(nombreLugar);
+      }
     }
 
     _fotosSubscription = stream.listen(
       (fotosLlegadas) {
+        // Ordenamos en memoria según el filtro seleccionado
+        if (_modoActual == ModoOrdenamiento.recientes) {
+          fotosLlegadas.sort((a, b) => b.fechaSubida.compareTo(a.fechaSubida));
+        } else {
+          fotosLlegadas.sort((a, b) => b.likes.compareTo(a.likes));
+        }
+
         _fotos = fotosLlegadas;
         _isLoading = false;
         notifyListeners();

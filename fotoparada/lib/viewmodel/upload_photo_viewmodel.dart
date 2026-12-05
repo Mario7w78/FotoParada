@@ -232,14 +232,21 @@ class UploadPhotoViewModel extends ChangeNotifier {
     _nombreLugar = '';
     notifyListeners();
 
-    // El nombre es opcional: sin él la foto se publica solo con coordenadas.
-    String nombre = '';
+    // Si el servicio de geocoding no devuelve un nombre, generamos un identificador
+    // de zona basado en coordenadas redondeadas a 3 decimales (~100m de radio).
+    // Esto permite agrupar fotos de personas que se tomaron fotos cerca.
+    final zonaCoordenadas =
+        '${punto.latitude.toStringAsFixed(3)}, ${punto.longitude.toStringAsFixed(3)}';
+
+    String nombre = zonaCoordenadas;
     try {
-      nombre =
-          await _geocodingService.reverse(punto.latitude, punto.longitude) ??
-              '';
+      final resultado =
+          await _geocodingService.reverse(punto.latitude, punto.longitude);
+      if (resultado != null && resultado.trim().isNotEmpty) {
+        nombre = resultado.trim();
+      }
     } catch (e) {
-      debugPrint('No se pudo obtener el nombre del lugar: $e');
+      debugPrint('Geocoding no disponible. Usando zona GPS: $e');
     }
 
     if (solicitud == _ultimaSolicitud) _nombreLugar = nombre;
@@ -270,6 +277,7 @@ class UploadPhotoViewModel extends ChangeNotifier {
         categoria: _categoria,
         latitud: _latitud!,
         longitud: _longitud!,
+        // Usamos el nombre real de la calle (o Ubicación Desconocida si falló)
         nombreLugar: _nombreLugar,
         fechaToma: _fechaToma ?? DateTime.now(),
         privacidad: _privacidad,

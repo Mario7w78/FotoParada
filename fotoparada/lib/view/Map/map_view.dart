@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:fotoparada/viewmodel/map_viewmodel.dart';
 import 'package:latlong2/latlong.dart';
+import '../location_detail_view.dart';
 
 class MapView extends StatefulWidget {
   const MapView({
@@ -34,9 +35,12 @@ class _MapViewState extends State<MapView> {
   void initState() {
     super.initState();
     widget.viewModel.addListener(_onViewModelChanged);
+    
+    // Obtenemos la ubicación y además empezamos a escuchar las fotos de la BD
     if (widget.viewModel.currentPosition == null) {
       widget.viewModel.fetchCurrentLocation();
     }
+    widget.viewModel.startListeningToPhotos();
   }
 
   @override
@@ -91,6 +95,38 @@ class _MapViewState extends State<MapView> {
               ),
               MarkerLayer(
                 markers: [
+                  // Marcadores de TODAS las fotos subidas a la base de datos
+                  ...widget.viewModel.publicPhotos.map((foto) {
+                    return Marker(
+                      point: LatLng(foto.latitud, foto.longitud),
+                      width: 40,
+                      height: 40,
+                      child: GestureDetector(
+                        onTap: () {
+                          // Al tocar el pin, abre la LocationDetailView pasando
+                          // el nombre del lugar Y sus coordenadas para agrupar fotos cercanas (500m)
+                          Navigator.pushNamed(
+                            context,
+                            '/location-detail',
+                            arguments: LocationDetailArgs(
+                              nombreLugar: foto.nombreLugar.isNotEmpty
+                                  ? foto.nombreLugar
+                                  : (foto.titulo.isNotEmpty ? foto.titulo : 'Lugar cercano'),
+                              latitud: foto.latitud,
+                              longitud: foto.longitud,
+                            ),
+                          );
+                        },
+                        child: const Icon(
+                          Icons.camera_alt,
+                          color: Colors.red,
+                          size: 30,
+                        ),
+                      ),
+                    );
+                  }),
+                  
+                  // Marcador de tu GPS Actual (El azul)
                   if (pos != null)
                     Marker(
                       point: LatLng(pos.latitude, pos.longitude),
@@ -98,11 +134,14 @@ class _MapViewState extends State<MapView> {
                       height: 40,
                       child: GestureDetector(
                         onTap: () {
-                          // TODO: Pasar el nombre real del lugar
                           Navigator.pushNamed(
                             context, 
                             '/location-detail', 
-                            arguments: 'Ubicación actual'
+                            arguments: LocationDetailArgs(
+                              nombreLugar: 'Cerca de ti',
+                              latitud: pos.latitude,
+                              longitud: pos.longitude,
+                            ),
                           );
                         },
                         child: const Icon(

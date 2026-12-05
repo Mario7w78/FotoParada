@@ -7,9 +7,18 @@ import '../Utils/debounce.dart';
 import '../models/geocoding_result.dart';
 import '../services/geocoding_service.dart';
 
+import '../models/foto_model.dart';
+import '../services/photo_service.dart';
+
 class MapViewModel extends ChangeNotifier {
   final GeocodingService _geocodingService = GeocodingService();
+  final PhotoService _photoService = PhotoService();
   late final _debouncedSearch = debounce(_geocodingService.search);
+
+  // Lista para guardar las fotos públicas que mostraremos en el mapa
+  List<Foto> _publicPhotos = [];
+  List<Foto> get publicPhotos => _publicPhotos;
+  StreamSubscription<List<Foto>>? _photosSubscription;
 
   List<GeocodingResult> _searchResults = [];
 
@@ -32,6 +41,26 @@ class MapViewModel extends ChangeNotifier {
   void moveTo(LatLng point) {
     _center = point;
     notifyListeners();
+  }
+
+  // Método para empezar a escuchar las fotos públicas de la base de datos
+  void startListeningToPhotos() {
+    _photosSubscription?.cancel();
+    _photosSubscription = _photoService.obtenerFotosPublicas(limite: 100).listen(
+      (fotos) {
+        _publicPhotos = fotos;
+        notifyListeners();
+      },
+      onError: (error) {
+        debugPrint('Error cargando fotos para el mapa: $error');
+      },
+    );
+  }
+
+  @override
+  void dispose() {
+    _photosSubscription?.cancel();
+    super.dispose();
   }
 
   Future<void> searchPlaces(String query) async {

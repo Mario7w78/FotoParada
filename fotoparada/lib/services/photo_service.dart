@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:geolocator/geolocator.dart';
 
 import '../models/foto_model.dart';
 import 'imagen_compresor.dart';
@@ -173,30 +174,76 @@ class PhotoService {
   }
 
   // =========================================================================
-  // Consultas por Ubicación
+  // Consultas por Ubicación y Cercanía GPS
   // =========================================================================
+
+  /// Retorna un stream de fotos públicas que se encuentren dentro de un radio de
+  /// [radioMetros] (por defecto 500m) respecto a las coordenadas [latitud] y [longitud].
+  Stream<List<Foto>> obtenerFotosPorCercania({
+    required double latitud,
+    required double longitud,
+    double radioMetros = 500.0,
+  }) {
+    return _fotos
+        .where('privacidad', isEqualTo: PrivacidadFoto.publica.name)
+        .snapshots()
+        .map((snapshot) {
+      List<Foto> todas = snapshot.docs.map(Foto.fromFirestore).toList();
+      // Filtramos las fotos calculando la distancia en metros entre coordenadas
+      return todas.where((foto) {
+        double distancia = Geolocator.distanceBetween(
+          latitud,
+          longitud,
+          foto.latitud,
+          foto.longitud,
+        );
+        return distancia <= radioMetros;
+      }).toList();
+    }).handleError((Object error) {
+      if (error is FirebaseException) {
+        throw PhotoException(_mapError(error));
+      }
+      throw error;
+    });
+  }
 
   /// Retorna un stream de fotos públicas filtradas por [nombreLugar],
   /// ordenadas por fecha de subida (más recientes primero).
   Stream<List<Foto>> obtenerFotosPorLugarRecientes(String nombreLugar, {int limite = 30}) {
-    return _escuchar(
-      _fotos
-          .where('privacidad', isEqualTo: PrivacidadFoto.publica.name)
-          .where('nombreLugar', isEqualTo: nombreLugar)
-          .limit(limite),
-    );
+    // Si queremos ordenar por fechaSubida desc localmente
+    return _fotos
+        .where('privacidad', isEqualTo: PrivacidadFoto.publica.name)
+        .where('nombreLugar', isEqualTo: nombreLugar)
+        .snapshots()
+        .map((snapshot) {
+          List<Foto> fotos = snapshot.docs.map(Foto.fromFirestore).toList();
+          fotos.sort((a, b) => b.fechaSubida.compareTo(a.fechaSubida));
+          // Aplicamos el límite en memoria
+          return fotos.take(limite).toList();
+        })
+        .handleError((Object error) {
+      if (error is FirebaseException) {
+        throw PhotoException(_mapError(error));
+      }
+      throw error;
+    });
   }
 
   /// Retorna un stream de fotos públicas filtradas por [nombreLugar],
   /// ordenadas por la cantidad de likes (mayor a menor).
+  /// Lo ordenamos en el cliente para evitar errores de índices de Firestore.
   Stream<List<Foto>> obtenerFotosPorLugarPopulares(String nombreLugar, {int limite = 30}) {
     return _fotos
         .where('privacidad', isEqualTo: PrivacidadFoto.publica.name)
         .where('nombreLugar', isEqualTo: nombreLugar)
-        .orderBy('likes', descending: true) // Ordenamos por likes de mayor a menor
-        .limit(limite)
+        // Quitamos el .limit() de Firebase para evitar requerimientos de índices
         .snapshots()
-        .map((snapshot) => snapshot.docs.map(Foto.fromFirestore).toList())
+        .map((snapshot) {
+          List<Foto> fotos = snapshot.docs.map(Foto.fromFirestore).toList();
+          fotos.sort((a, b) => b.likes.compareTo(a.likes));
+          // Aplicamos el límite en memoria
+          return fotos.take(limite).toList();
+        })
         .handleError((Object error) {
       if (error is FirebaseException) {
         throw PhotoException(_mapError(error));
